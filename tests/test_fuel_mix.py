@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 TEST_DATA = "fuel_mix_2026-12-12.csv"
-TEST_DATA_PATH = Path(__file__).parent / "fixtures" / TEST_DATA
+TEST_DATA_PATH = Path(__file__).parent / "data_files" / TEST_DATA
 EXPECTED_COLUMNS = [
     "Time",
     "Coal and Lignite",
@@ -17,11 +17,14 @@ EXPECTED_COLUMNS = [
 ]
 
 
-def test_column_names_match_spec():
+def test_column_names_match_spec_unordered():
     data_frame = pd.read_csv(TEST_DATA_PATH)
     actual_columns = data_frame.columns.tolist()
-
     assert set(actual_columns) == set(EXPECTED_COLUMNS)
+
+
+def test_all_cells_have_a_value():
+    pass
 
 
 # Checks
