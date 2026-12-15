@@ -47,11 +47,21 @@ def test_all_power_columns_hold_numbers(fuel_mix):
     assert non_numeric_counts == {}
 
 
+def test_all_cells_outside_power_storage_are_nonnegative(fuel_mix):
+    power_columns = fuel_mix.drop(columns=["Power Storage", "Time"])
+    negative_counts = {
+        column: int((pd.to_numeric(power_columns[column], errors="coerce") < 0).sum())
+        for column in power_columns.columns
+    }
+    negative_counts = {
+        column: count for column, count in negative_counts.items() if count > 0
+    }
+    assert negative_counts == {}
+
+
 # Checks
 # - all times are unique
 # * the first row is 00:00 and the last row is 23:55
 # - all times increase in 5 minute intervals (use UTC to not get got by DST)
 # - all times are in Central Time
 # - the filename and date in each row must match each other
-# - all cells not under power storage have nonnegative values
-# * all power columns hold numbers
