@@ -35,13 +35,23 @@ def test_no_cells_missing_a_value(fuel_mix):
     assert columns_with_missing_values == {}
 
 
+def test_all_power_columns_hold_numbers(fuel_mix):
+    power_columns = fuel_mix.drop(columns=["Time"])
+    non_numeric_counts = {
+        column: int(pd.to_numeric(power_columns[column], errors="coerce").isna().sum())
+        for column in power_columns.columns
+    }
+    non_numeric_counts = {
+        column: count for column, count in non_numeric_counts.items() if count > 0
+    }
+    assert non_numeric_counts == {}
+
+
 # Checks
 # - all times are unique
 # * the first row is 00:00 and the last row is 23:55
 # - all times increase in 5 minute intervals (use UTC to not get got by DST)
 # - all times are in Central Time
 # - the filename and date in each row must match each other
-# - all column titles match the spec (spec: Time,Coal and Lignite,Hydro,Nuclear,Power Storage,Solar,Wind,Natural Gas,Other)
-# - all cells have a value
 # - all cells not under power storage have nonnegative values
 # * all power columns hold numbers
