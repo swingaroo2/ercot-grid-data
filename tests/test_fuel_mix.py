@@ -5,6 +5,7 @@ import pytest
 
 TEST_DATA = "fuel_mix_2026-12-12.csv"
 TEST_DATA_PATH = Path(__file__).parent / "data_files" / TEST_DATA
+
 EXPECTED_COLUMNS = [
     "Time",
     "Coal and Lignite",
@@ -16,6 +17,8 @@ EXPECTED_COLUMNS = [
     "Natural Gas",
     "Other",
 ]
+
+EXPECTED_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S%z"
 
 
 @pytest.fixture
@@ -59,9 +62,20 @@ def test_all_cells_outside_power_storage_are_nonnegative(fuel_mix):
     assert negative_counts == {}
 
 
+def test_all_times_are_unique(fuel_mix):
+    times = pd.to_datetime(
+        fuel_mix["Time"], format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    )
+    times = times.dropna().tolist()
+    print("times left:", len(times))
+    duplicate_count = len(times) - len(set(times))
+    assert duplicate_count == 0, f"{duplicate_count} duplicated timestamps"
+
+
 # Checks
 # - all times are unique
 # * the first row is 00:00 and the last row is 23:55
 # - all times increase in 5 minute intervals (use UTC to not get got by DST)
 # - all times are in Central Time
+# - all times are formatted as %Y-%m-%d %H:%M:%S%z
 # - the filename and date in each row must match each other
