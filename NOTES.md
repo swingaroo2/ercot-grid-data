@@ -7,3 +7,7 @@ Solar: Power output from solar power plants
 Wind: Power output from wind farms
 Natural gas: Power output from gas-fired power plants. These are also fossil fuels.
 Other: Power output from uncategorized generation including biomass plants and small distributed generators
+
+## December 12, 2026: noon to night
+
+Solar peaked around 2:45 PM, while wind and natural gas were both low and the batteries were charging. After about 4 PM, solar dropped off, and wind, natural gas, and battery discharge rose to fill the gap (coal did too, to a lesser degree).
