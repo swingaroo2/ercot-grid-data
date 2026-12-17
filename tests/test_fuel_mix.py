@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -71,6 +72,22 @@ def test_all_times_are_unique(fuel_mix):
     assert duplicate_count == 0, f"{duplicate_count} duplicated timestamps"
 
 
+def test_all_times_increase_in_five_minute_steps(fuel_mix):
+    time_values = fuel_mix["Time"]
+    times = pd.to_datetime(
+        time_values, format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    )
+    bad_steps = (times.diff() != timedelta(minutes=5)).iloc[1:]
+    bad_count = int(bad_steps.sum())
+    first_bad_value = (
+        time_values.iloc[bad_steps.to_numpy().argmax() + 1] if bad_count else ""
+    )
+    first_bad_text = "" if pd.isna(first_bad_value) else str(first_bad_value)
+    assert bad_count == 0, (
+        f"{bad_count} non-five-minute steps, first at {first_bad_text}"
+    )
+
+
 def test_all_times_are_formatted_to_spec(fuel_mix):
     time_text = fuel_mix["Time"].astype("string")
     matches_shape = time_text.str.fullmatch(
@@ -100,7 +117,5 @@ def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
 
 
 # Checks
-# * the first row is 00:00 and the last row is 23:55
-# - all times increase in 5 minute intervals (use UTC to not get got by DST)
 # - all times are in Central Time
 # - the filename and date in each row must match each other
