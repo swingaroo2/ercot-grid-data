@@ -67,7 +67,6 @@ def test_all_times_are_unique(fuel_mix):
         fuel_mix["Time"], format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
     )
     times = times.dropna().tolist()
-    print("times left:", len(times))
     duplicate_count = len(times) - len(set(times))
     assert duplicate_count == 0, f"{duplicate_count} duplicated timestamps"
 
@@ -82,6 +81,22 @@ def test_all_times_are_formatted_to_spec(fuel_mix):
     )
     bad_count = int((~matches_shape | parsed_times.isna()).sum())
     assert bad_count == 0, f"{bad_count} timestamps do not match spec format"
+
+
+def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
+    assert not fuel_mix.empty, "file has no rows"
+    times = pd.to_datetime(
+        fuel_mix["Time"], format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    ).dt.tz_convert("US/Central")
+    time_text = times.dt.strftime("%H:%M:%S")
+    first_value = fuel_mix["Time"].iloc[0]
+    last_value = fuel_mix["Time"].iloc[-1]
+    first_text = "" if pd.isna(first_value) else str(first_value)
+    last_text = "" if pd.isna(last_value) else str(last_value)
+
+    assert time_text.iloc[0] == "00:00:00" and time_text.iloc[-1] == "23:55:00", (
+        f"first row is {first_text}, last row is {last_text}"
+    )
 
 
 # Checks
