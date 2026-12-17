@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -134,5 +135,17 @@ def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
     )
 
 
-# Checks
-# - the filename and date in each row must match each other
+def test_all_row_dates_match_filename_date(fuel_mix):
+    time_values = fuel_mix["Time"]
+    filename_match = re.search(r"\d{4}-\d{2}-\d{2}", TEST_DATA)
+    filename_date = filename_match.group() if filename_match else ""
+    central_times = pd.to_datetime(
+        time_values, format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    ).dt.tz_convert("US/Central")
+    row_dates = central_times.dt.strftime("%Y-%m-%d")
+    is_bad_date = row_dates.ne(filename_date)
+    bad_times = time_values.astype("string").fillna("")[is_bad_date]
+    assert bad_times.empty, (
+        f"{len(bad_times)} row dates do not match {TEST_DATA}, "
+        f"first at {bad_times.iloc[0]}"
+    )
