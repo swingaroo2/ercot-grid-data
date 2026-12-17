@@ -72,10 +72,20 @@ def test_all_times_are_unique(fuel_mix):
     assert duplicate_count == 0, f"{duplicate_count} duplicated timestamps"
 
 
+def test_all_times_are_formatted_to_spec(fuel_mix):
+    time_text = fuel_mix["Time"].astype("string")
+    matches_shape = time_text.str.fullmatch(
+        r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}"
+    ).fillna(False)
+    parsed_times = pd.to_datetime(
+        fuel_mix["Time"], format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    )
+    bad_count = int((~matches_shape | parsed_times.isna()).sum())
+    assert bad_count == 0, f"{bad_count} timestamps do not match spec format"
+
+
 # Checks
-# - all times are unique
 # * the first row is 00:00 and the last row is 23:55
 # - all times increase in 5 minute intervals (use UTC to not get got by DST)
 # - all times are in Central Time
-# - all times are formatted as %Y-%m-%d %H:%M:%S%z
 # - the filename and date in each row must match each other
