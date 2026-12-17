@@ -78,13 +78,9 @@ def test_all_times_increase_in_five_minute_steps(fuel_mix):
         time_values, format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
     )
     bad_steps = (times.diff() != timedelta(minutes=5)).iloc[1:]
-    bad_count = int(bad_steps.sum())
-    first_bad_value = (
-        time_values.iloc[bad_steps.to_numpy().argmax() + 1] if bad_count else ""
-    )
-    first_bad_text = "" if pd.isna(first_bad_value) else str(first_bad_value)
-    assert bad_count == 0, (
-        f"{bad_count} non-five-minute steps, first at {first_bad_text}"
+    bad_times = time_values.iloc[1:].astype("string").fillna("")[bad_steps]
+    assert bad_times.empty, (
+        f"{len(bad_times)} non-five-minute steps, first at {bad_times.iloc[0]}"
     )
 
 
@@ -98,6 +94,28 @@ def test_all_times_are_formatted_to_spec(fuel_mix):
     )
     bad_count = int((~matches_shape | parsed_times.isna()).sum())
     assert bad_count == 0, f"{bad_count} timestamps do not match spec format"
+
+
+def test_all_times_are_in_central_time(fuel_mix):
+    time_values = fuel_mix["Time"]
+    written_offsets = (
+        time_values.astype("string")
+        .str.extract(r"([+-]\d{2}:?\d{2})$", expand=False)
+        .str.replace(":", "", regex=False)
+    )
+    central_times = pd.to_datetime(
+        time_values, format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
+    ).dt.tz_convert("US/Central")
+    central_offsets = central_times.dt.strftime("%z")
+    is_bad_time = (
+        written_offsets.isna()
+        | central_offsets.isna()
+        | written_offsets.ne(central_offsets)
+    )
+    bad_times = time_values.astype("string").fillna("")[is_bad_time]
+    assert bad_times.empty, (
+        f"{len(bad_times)} times not in Central Time, first at {bad_times.iloc[0]}"
+    )
 
 
 def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
@@ -117,5 +135,4 @@ def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
 
 
 # Checks
-# - all times are in Central Time
 # - the filename and date in each row must match each other
