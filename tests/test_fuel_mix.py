@@ -1,12 +1,8 @@
 import re
 from datetime import timedelta
-from pathlib import Path
 
 import pandas as pd
 import pytest
-
-TEST_DATA = "fuel_mix_2026-12-12.csv"
-TEST_DATA_PATH = Path(__file__).parent / "data_files" / TEST_DATA
 
 EXPECTED_COLUMNS = [
     "Time",
@@ -24,8 +20,8 @@ EXPECTED_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S%z"
 
 
 @pytest.fixture
-def fuel_mix():
-    return pd.read_csv(TEST_DATA_PATH)
+def fuel_mix(data_file):
+    return pd.read_csv(data_file)
 
 
 def test_column_names_match_spec_unordered(fuel_mix):
@@ -135,9 +131,9 @@ def test_first_and_last_times_are_midnight_and_2355_in_central_time(fuel_mix):
     )
 
 
-def test_all_row_dates_match_filename_date(fuel_mix):
+def test_all_row_dates_match_filename_date(fuel_mix, data_file):
     time_values = fuel_mix["Time"]
-    filename_match = re.search(r"\d{4}-\d{2}-\d{2}", TEST_DATA)
+    filename_match = re.search(r"\d{4}-\d{2}-\d{2}", data_file.name)
     filename_date = filename_match.group() if filename_match else ""
     central_times = pd.to_datetime(
         time_values, format=EXPECTED_DATETIME_FORMAT, errors="coerce", utc=True
@@ -146,6 +142,6 @@ def test_all_row_dates_match_filename_date(fuel_mix):
     is_bad_date = row_dates.ne(filename_date)
     bad_times = time_values.astype("string").fillna("")[is_bad_date]
     assert bad_times.empty, (
-        f"{len(bad_times)} row dates do not match {TEST_DATA}, "
+        f"{len(bad_times)} row dates do not match {data_file.name}, "
         f"first at {bad_times.iloc[0]}"
     )
