@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 import sys
@@ -12,6 +13,18 @@ DATA_DIR = PROJECT_DIR / "data"
 TMP_DIR = DATA_DIR / "tmp"
 FAILED_DIR = DATA_DIR / "failed"
 TESTS_DIR = PROJECT_DIR / "tests"
+LOGS_DIR = PROJECT_DIR / "logs"
+
+LOGS_DIR.mkdir(exist_ok=True)
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+for handler in [
+    logging.FileHandler(LOGS_DIR / "daily_run.log"),
+    logging.StreamHandler(sys.stdout),
+]:
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
 
 today = datetime.now(ZoneInfo("America/Chicago")).date()
 yesterday = (today - timedelta(days=1)).isoformat()
@@ -19,7 +32,7 @@ file_name = f"fuel_mix_{yesterday}.csv"
 
 final_file = DATA_DIR / file_name
 if final_file.exists():
-    print(f"{yesterday} is already done: {final_file} exists")
+    logger.info(f"{yesterday} is already done: {final_file} exists")
     sys.exit(0)
 
 fuel_mix = Ercot().get_fuel_mix(yesterday)
@@ -29,17 +42,39 @@ tmp_file = TMP_DIR / file_name
 fuel_mix.to_csv(tmp_file, index=False)
 
 result = subprocess.run(
-    [sys.executable, "-m", "pytest", str(TESTS_DIR), f"--data-file={tmp_file}"],
+    [
+        sys.executable, "-m", "pytest", str(TESTS_DIR), f"--data-file={tmp_file}",
+        "-q", "--tb=no", "-rfE",
+    ],
     cwd=PROJECT_DIR,
+    env={**os.environ, "COLUMNS": "500"},
+    capture_output=True,
+    text=True,
     check=False,
 )
 exit_code = result.returncode
 
 if exit_code == 0:
     os.replace(tmp_file, final_file)
-    print(f"Checks passed (pytest exit code {exit_code}): moved to {final_file}")
+    logger.info(f"Checks passed (pytest exit code {exit_code}): moved to {final_file}")
 else:
     FAILED_DIR.mkdir(parents=True, exist_ok=True)
     failed_file = FAILED_DIR / file_name
     os.replace(tmp_file, failed_file)
-    print(f"Checks failed (pytest exit code {exit_code}): moved to {failed_file}")
+    output = result.stdout + result.stderr
+    output_lines = [line for line in output.splitlines() if line.strip()]
+    last_line = output_lines[-1] if output_lines else "no pytest output"
+    details = []
+    for line in output_lines:
+        if line.startswith(("FAILED ", "ERROR ")):
+            node_id, _, message = line.split(" ", 1)[1].partition(" - ")
+            test_name = node_id.split("::", 1)[-1]
+            message = message.removeprefix("AssertionError: ")
+            details.append(f"{test_name}: {message}" if message else test_name)
+    if not details:
+        details.append(last_line)
+    logger.error(
+        f"{yesterday}: checks failed ({last_line}; pytest exit code {exit_code}), "
+        "moved to data/failed/"
+        + "".join(f"\n    {detail}" for detail in details)
+    )
