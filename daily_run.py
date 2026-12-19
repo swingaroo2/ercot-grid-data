@@ -1,5 +1,8 @@
+import configparser
 import logging
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -18,6 +21,37 @@ TESTS_DIR = PROJECT_DIR / "tests"
 LOGS_DIR = PROJECT_DIR / "logs"
 GAPS_FILE = DATA_DIR / "gaps.txt"
 START_DATE = "2026-12-18"  # first day the daily run saved a file
+REQUIRE_ALERTS = True
+DOWNLOAD_TIMEOUT_SECONDS = 60
+MIN_FREE_MB = 100
+
+
+# Errors are logged by type only: requests messages include the URL, and the
+# URLs in secrets.ini are secrets.
+class DiscordHandler(logging.Handler):
+    def emit(self, record):
+        try:
+            requests.post(
+                webhook_url, json={"content": self.format(record)[:2000]}, timeout=10
+            ).raise_for_status()
+        except requests.RequestException as e:
+            logger.error(f"Discord alert failed: {type(e).__name__}")
+
+
+def ping(url):
+    try:
+        requests.get(url, timeout=10).raise_for_status()
+    except requests.RequestException as e:
+        logger.warning(f"Healthchecks.io ping failed: {type(e).__name__}")
+
+
+class DownloadTimeout(Exception):
+    pass
+
+
+def on_alarm(signum, frame):
+    raise DownloadTimeout(f"timed out after {DOWNLOAD_TIMEOUT_SECONDS} s")
+
 
 LOGS_DIR.mkdir(exist_ok=True)
 logger = logging.getLogger(__name__)
@@ -30,7 +64,37 @@ for handler in [
     handler.setFormatter(formatter)
     logger.addHandler(handler)
 
+secrets = configparser.ConfigParser()
+problem = "secrets.ini is missing or a URL in its [alerts] section is blank"
 try:
+    secrets.read(PROJECT_DIR / "secrets.ini")
+except configparser.Error:
+    secrets = configparser.ConfigParser()
+    problem = "secrets.ini couldn't be read"
+webhook_url = secrets.get("alerts", "discord_webhook_url", fallback="").strip()
+ping_url = secrets.get("alerts", "healthchecks_ping_url", fallback="").strip()
+alerts_on = bool(webhook_url and ping_url)
+if not alerts_on:
+    if REQUIRE_ALERTS:
+        logger.critical(problem)
+        sys.exit(1)
+    logger.warning(f"{problem}: alerts are off")
+else:
+    discord_handler = DiscordHandler(level=logging.CRITICAL)
+    discord_handler.setFormatter(formatter)
+    logger.addHandler(discord_handler)
+    ping(ping_url + "/start")
+
+try:
+    DATA_DIR.mkdir(exist_ok=True)
+    free_mb = shutil.disk_usage(DATA_DIR).free / (1024 * 1024)
+    if free_mb < MIN_FREE_MB:
+        logger.critical(
+            f"Low disk space: {free_mb:.0f} MB free on the disk that holds data/ "
+            f"(minimum {MIN_FREE_MB} MB)"
+        )
+        sys.exit(1)
+
     leftovers = sorted(p for p in TMP_DIR.glob("*") if p.is_file())
     if leftovers:
         FAILED_DIR.mkdir(parents=True, exist_ok=True)
@@ -68,11 +132,16 @@ try:
         logger.info(f"{yesterday} is already done: {final_file} exists")
         sys.exit(0)
 
+    signal.signal(signal.SIGALRM, on_alarm)
     for attempt, wait in enumerate([30, 60, None], start=1):
         try:
-            fuel_mix = Ercot().get_fuel_mix(yesterday)
+            signal.alarm(DOWNLOAD_TIMEOUT_SECONDS)
+            try:
+                fuel_mix = Ercot().get_fuel_mix(yesterday)
+            finally:
+                signal.alarm(0)
             break
-        except requests.RequestException as e:
+        except (requests.RequestException, DownloadTimeout) as e:
             if wait is None:
                 logger.error(f"{yesterday}: download failed after {attempt} tries: {e}")
                 continue
@@ -127,3 +196,6 @@ try:
 except Exception as e:
     logger.critical(f"Unexpected error: {e!r}", exc_info=True)
     sys.exit(1)
+finally:
+    if alerts_on:
+        ping(ping_url)
