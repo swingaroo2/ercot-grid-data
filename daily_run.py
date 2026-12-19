@@ -31,6 +31,16 @@ for handler in [
     logger.addHandler(handler)
 
 try:
+    leftovers = sorted(p for p in TMP_DIR.glob("*") if p.is_file())
+    if leftovers:
+        FAILED_DIR.mkdir(parents=True, exist_ok=True)
+    for leftover in leftovers:
+        os.replace(leftover, FAILED_DIR / leftover.name)
+        logger.warning(
+            f"Leftover from an interrupted run: moved data/tmp/{leftover.name} "
+            "to data/failed/"
+        )
+
     today = datetime.now(ZoneInfo("America/Chicago")).date()
     yesterday = (today - timedelta(days=1)).isoformat()
     file_name = f"fuel_mix_{yesterday}.csv"
