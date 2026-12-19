@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,8 @@ TMP_DIR = DATA_DIR / "tmp"
 FAILED_DIR = DATA_DIR / "failed"
 TESTS_DIR = PROJECT_DIR / "tests"
 LOGS_DIR = PROJECT_DIR / "logs"
+GAPS_FILE = DATA_DIR / "gaps.txt"
+START_DATE = "2026-12-18"  # first day the daily run saved a file
 
 LOGS_DIR.mkdir(exist_ok=True)
 logger = logging.getLogger(__name__)
@@ -32,6 +34,24 @@ try:
     today = datetime.now(ZoneInfo("America/Chicago")).date()
     yesterday = (today - timedelta(days=1)).isoformat()
     file_name = f"fuel_mix_{yesterday}.csv"
+
+    gaps_text = GAPS_FILE.read_text() if GAPS_FILE.exists() else ""
+    known_gaps = set(gaps_text.split())
+    new_gaps = []
+    day = date.fromisoformat(START_DATE)
+    while day <= today - timedelta(days=2):
+        if (
+            not (DATA_DIR / f"fuel_mix_{day}.csv").exists()
+            and day.isoformat() not in known_gaps
+        ):
+            new_gaps.append(day.isoformat())
+        day += timedelta(days=1)
+    if new_gaps:
+        logger.critical(f"Gaps (can no longer be downloaded): {', '.join(new_gaps)}")
+        with GAPS_FILE.open("a") as f:
+            if gaps_text and not gaps_text.endswith("\n"):
+                f.write("\n")
+            f.write("".join(f"{gap}\n" for gap in new_gaps))
 
     final_file = DATA_DIR / file_name
     if final_file.exists():
