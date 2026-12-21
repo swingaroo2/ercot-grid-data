@@ -1,5 +1,7 @@
 # ERCOT Grid Data
 
+[![ERCOT data tests](https://github.com/swingaroo2/ercot-grid-data/actions/workflows/tests.yml/badge.svg)](https://github.com/swingaroo2/ercot-grid-data/actions/workflows/tests.yml)
+
 A small Python pipeline that saves one day of Texas power grid data every day. It pulls ERCOT's fuel mix (how much power each source was producing, every 5 minutes), runs 10 data checks on each day with pytest, and keeps only the days that pass. It runs unattended on a Raspberry Pi, with Discord alerts and an outside watchdog.
 
 ## How it works
